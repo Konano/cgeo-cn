@@ -120,6 +120,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -1348,6 +1349,9 @@ public class CacheDetailActivity extends TabbedViewPagerActivity
             if (activity == null) {
                 return;
             }
+            // extra logging for #18991
+            Log.e("uiMode activity=" + (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK));
+
             cache = activity.getCache();
             if (cache == null) {
                 return;
@@ -2853,8 +2857,10 @@ public class CacheDetailActivity extends TabbedViewPagerActivity
             if (msg.what == UPDATE_SHOW_STATUS_TOAST && msg.obj instanceof String) {
                 showToast((String) msg.obj);
             } else if (msg.what != UPDATE_LOAD_PROGRESS_DETAIL) {
-                dismissProgress(LocalizationUtils.getString(R.string.cachedetails_progress_refresh, cacheDetailActivity.geocode));
-                cacheDetailActivity.translationStatus.setNotTranslated();
+                if (cacheDetailActivity != null) {
+                    dismissProgress(LocalizationUtils.getString(R.string.cachedetails_progress_refresh, cacheDetailActivity.geocode));
+                    cacheDetailActivity.translationStatus.setNotTranslated();
+                }
                 notifyDataSetChanged(activityRef);
             }
         }
