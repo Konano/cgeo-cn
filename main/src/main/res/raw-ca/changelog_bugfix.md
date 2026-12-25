@@ -87,4 +87,15 @@
 ##
 - Correcció: La càrrega de notes de camp a geocaching.com falla si el primer element correspon a opencaching (#14935) (#18947)
 - Correcció: Alguns bloquejos (#18973) (#18975)
-- Fix: Image scaling issues in cache listings (#18970)
+- Correcció: Problemes d'escalat d'imatges als llistats de catxés (#18970)
+
+##
+- Es corregeixen alguns bloquejos (#18994) (#19002) (#19004) (#19009) (#19012)
+- Correcció: Fer un doble toc a la configuració ràpida del mapa podia provocar la corrupció de dades (#10843)
+- Correcció: Colors incorrectes quan c:geo i el sistema utilitzen configuracions diferents per al mode clar/fosc (#18978) (#18991))
+- Correcció: No descartar les galetes d'autorització vàlides (#18664)
+- Correcció: El diàleg de Track es reconstruïa diverses vegades en carregar múltiples pistes alhora (#19027)
+- Correcció: Text a sobre de les imatges de les etapes d'aventura (#19020)
+- Fix: Multiple keyword search filter applied for geocaching.com (#19061)
+- Fix: Projection not considered when detecting duplicate calculated waypoints (#19066)
+- Fix: Memory leak (#19011)

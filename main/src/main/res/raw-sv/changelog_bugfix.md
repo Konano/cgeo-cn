@@ -76,15 +76,26 @@
 - Fix: Long tap on bottom navigation adds to activity stack (#17179)
 
 ##
-- Fix: Memory leaks (#18934) (#18937) (#18940)
-- Fix: Crashes while downloading caches (#18931)
-- Fix: Coordinate box highlighted on opening (#16030)
-- Fix: Crash in Wherigo (#18984)
-- Fix: Crash in search (#18925)
-- Fix: Coordinate parsing fails when rounding leads to 60 minutes value (#18928)
+- Fix: Minnesläckor (#18934) (#18937) (#18940)
+- Fix: Krasch vid nedladdning av cacher (#18931)
+- Fix: Koordinatbox markerad vid öppning (#16030)
+- Fix: Krasch i Wherigo (#18984)
+- Fix: Krasch i Wherigo (#18925)
+- Fix: Koordinattolkningsfel vid avrundning leder till 60 minuters-värde (#18928)
 - Fix: Catch MBTiles database errors on opening (#18964)
 
 ##
 - Fix: Field notes upload to geocaching.com fails, if first item is for opencaching (#14935) (#18947)
 - Fix: Some crashes (#18973) (#18975)
 - Fix: Image scaling issues in cache listings (#18970)
+
+##
+- Fix some crashes (#18994) (#19002) (#19004) (#19009) (#19012)
+- Fix: Dubbeltryck på snabbinställningarna för karta kan leda till datakorruption (#10843)
+- Fix: Fel färger när c:geo och systemet använder olika inställningar för ljus/mörkt läge (#18978) (#18991))
+- Fix: Do not discard valid authorization cookies (#18664)
+- Fix: Track dialog rebuilt multiple times when loading multiple tracks at the same time (#19027)
+- Fix: Text ON pictures adventure stages (#19020)
+- Fix: Multiple keyword search filter applied for geocaching.com (#19061)
+- Fix: Projection not considered when detecting duplicate calculated waypoints (#19066)
+- Fix: Memory leak (#19011)

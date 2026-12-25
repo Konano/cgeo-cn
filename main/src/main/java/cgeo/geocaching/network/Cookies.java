@@ -4,6 +4,7 @@ import cgeo.geocaching.settings.Settings;
 import cgeo.geocaching.utils.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,6 +40,10 @@ public final class Cookies {
 
     public static class InMemoryCookieJar implements CookieJar {
 
+        /** Expiry given to legacy persisted entries (written without one) when restoring them. */
+        private static final long LEGACY_COOKIE_LIFETIME_MS = 365L * 24 * 60 * 60 * 1000;
+        private static final String CN_COOKIE_STORE_PREFIX = "cgeo-cn-cookie-v2;";
+
         final HashMap<String, Cookie> allCookies = new HashMap<>();
 
         @Override
@@ -50,7 +55,6 @@ public final class Cookies {
                 needStoreUpdate |= addCookie(cookie);
                 if (doLogging) {
                     cookieLogString.append(";").append(cookie.name()).append("=").append(prepareCookieValueForLog(cookie.value()));
-                    Log.d("HTTP-COOKIES: SAVE META " + getCookieMetadata(cookie));
                 }
             }
             if (doLogging) {
@@ -64,17 +68,6 @@ public final class Cookies {
         private static String prepareCookieValueForLog(final String value) {
             return StringUtils.isBlank(value) || value.length() < 50 ? value : value.substring(0, 10) + "#" + value.length() + "#" + value.substring(value.length() - 3);
 
-        }
-
-        private static String getCookieMetadata(final Cookie cookie) {
-            return "name=" + cookie.name()
-                    + ", domain=" + cookie.domain()
-                    + ", path=" + cookie.path()
-                    + ", persistent=" + cookie.persistent()
-                    + ", expiresAt=" + cookie.expiresAt()
-                    + ", secure=" + cookie.secure()
-                    + ", httpOnly=" + cookie.httpOnly()
-                    + ", hostOnly=" + cookie.hostOnly();
         }
 
         private boolean addCookie(final Cookie cookie) {
@@ -114,72 +107,71 @@ public final class Cookies {
             dumpCookieStore();
         }
 
+        /**
+         * Restores the persisted cookies. Each restored cookie gets its expiry back (or, for entries
+         * written by the previous format that had none, a far-future one), because an OkHttp cookie
+         * built without {@code expiresAt} is NOT persistent — such cookies were silently dropped by the
+         * next {@link #dumpCookieStore()}, i.e. by the first cookie change after an app start, which
+         * lost the gc.com session cookie between app starts.
+         */
         private synchronized void restoreCookieStore() {
             final String oldCookies = Settings.getPersistentCookies();
-            Log.d("HTTP-COOKIES: RESTORE storedLength=" + (oldCookies == null ? -1 : oldCookies.length()));
-            int restoredCount = 0;
-            if (oldCookies != null) {
-                for (final String cookie : StringUtils.split(oldCookies, ';')) {
-                    final int nameSeparator = cookie.indexOf('=');
-                    final int expiresAtSeparator = cookie.lastIndexOf('=');
-                    long expiresAt = Long.MAX_VALUE;
-                    String cookieWithoutExpiresAt = cookie;
-                    if (expiresAtSeparator > nameSeparator) {
-                        try {
-                            expiresAt = Long.parseLong(cookie.substring(expiresAtSeparator + 1));
-                            cookieWithoutExpiresAt = cookie.substring(0, expiresAtSeparator);
-                        } catch (final NumberFormatException ignored) {
-                            // Legacy cookie without expiresAt
-                        }
+            if (oldCookies == null || !oldCookies.startsWith(CN_COOKIE_STORE_PREFIX)) {
+                Settings.setPersistentCookies(CN_COOKIE_STORE_PREFIX);
+                return;
+            }
+            for (final String cookie : StringUtils.split(oldCookies.substring(CN_COOKIE_STORE_PREFIX.length()), ';')) {
+                try {
+                    final Cookie restored = parsePersistedCookie(cookie);
+                    if (restored != null) {
+                        addCookie(restored);
                     }
-                    final int domainSeparator = cookieWithoutExpiresAt.lastIndexOf('=');
-                    if (nameSeparator > 0 && domainSeparator > nameSeparator) {
-                        final String name = cookieWithoutExpiresAt.substring(0, nameSeparator);
-                        final String value = cookieWithoutExpiresAt.substring(nameSeparator + 1, domainSeparator);
-                        final String domain = cookieWithoutExpiresAt.substring(domainSeparator + 1);
-                        try {
-                            final Cookie restoredCookie = new Builder().name(name).value(value).domain(domain).expiresAt(expiresAt).build();
-                            addCookie(restoredCookie);
-                            restoredCount++;
-                            Log.d("HTTP-COOKIES: RESTORE META " + getCookieMetadata(restoredCookie));
-                        } catch (final RuntimeException exception) {
-                            Log.w("HTTP-COOKIES: RESTORE failed for name=" + name + ", domain=" + domain + ", exception=" + exception.getClass().getSimpleName());
-                        }
-                    } else {
-                        Log.w("HTTP-COOKIES: RESTORE ignored malformed entry");
-                    }
+                } catch (final RuntimeException ignored) {
+                    // ignore
                 }
             }
-            Log.d("HTTP-COOKIES: RESTORE completed restoredCount=" + restoredCount + ", inMemoryCount=" + allCookies.size());
+        }
+
+        /**
+         * Persisted formats: current {@code name=domain=expiresAt=value} (the value comes last because it
+         * may itself contain '='); legacy {@code name=value=domain} from versions that did not persist the
+         * expiry. Returns null for anything else.
+         */
+        @Nullable
+        static Cookie parsePersistedCookie(final String persisted) {
+            final String[] split = StringUtils.split(persisted, "=", 4);
+            if (split.length == 4) {
+                final long expiresAt;
+                try {
+                    expiresAt = Long.parseLong(split[2]);
+                } catch (final NumberFormatException ignored) {
+                    return null;
+                }
+                return new Builder().name(split[0]).domain(split[1]).expiresAt(expiresAt).value(split[3]).build();
+            }
+            if (split.length == 3) {
+                // legacy entry: keep it persistent, it was persistent when it got written
+                return new Builder().name(split[0]).value(split[1]).domain(split[2]).expiresAt(System.currentTimeMillis() + LEGACY_COOKIE_LIFETIME_MS).build();
+            }
+            return null;
         }
 
         private void dumpCookieStore() {
-            final StringBuilder persistentCookies = new StringBuilder();
-            final StringBuilder persistentCookieNames = new StringBuilder();
-            int persistentCookieCount = 0;
+            final StringBuilder persistentCookies = new StringBuilder(CN_COOKIE_STORE_PREFIX);
             for (final Cookie cookie : allCookies.values()) {
                 if (!cookie.persistent()) {
                     continue;
                 }
-                if (persistentCookieNames.length() > 0) {
-                    persistentCookieNames.append(',');
-                }
-                persistentCookieNames.append(cookie.name());
-                persistentCookieCount++;
                 persistentCookies.append(cookie.name());
-                persistentCookies.append('=');
-                persistentCookies.append(cookie.value());
                 persistentCookies.append('=');
                 persistentCookies.append(cookie.domain());
                 persistentCookies.append('=');
                 persistentCookies.append(cookie.expiresAt());
+                persistentCookies.append('=');
+                persistentCookies.append(cookie.value());
                 persistentCookies.append(';');
             }
             Settings.setPersistentCookies(persistentCookies.toString());
-            Log.d("HTTP-COOKIES: DUMP inMemoryCount=" + allCookies.size()
-                    + ", persistentCount=" + persistentCookieCount
-                    + ", names=[" + persistentCookieNames + "]"
-                    + ", storedLength=" + persistentCookies.length());
         }
     }
 
